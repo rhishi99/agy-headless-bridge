@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-11-28
+
 ### Added
 - Opt-in `AGY_BRIDGE_ON_QUOTA` hook: on a spent quota the bridge runs this
   shell command once (for example an account swap) and, if it exits 0,
