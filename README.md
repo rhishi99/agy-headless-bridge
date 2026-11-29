@@ -22,11 +22,26 @@ Codename **PtyGravity** · pty + antiGravity
 or observed pytest results in a bounded MCP response. The guide includes registration
 for Claude Code and Codex and two synthetic demos.
 
-<img src="https://raw.githubusercontent.com/rhishi99/agy-headless-bridge/main/docs/assets/demo.gif" width="860" alt="Live run of the v1.6.0 delegation tools: log summary, diff review, code search, ruff recipe and image inspection, each returning a verified bounded result">
+<img src="https://raw.githubusercontent.com/rhishi99/agy-headless-bridge/main/docs/assets/demo.gif" width="860" alt="Live run of the delegation tools: log summary, diff review, code search, ruff recipe and image inspection, each returning a verified bounded result">
 
-<sub>Real MCP calls against AGY 1.5.18 on a demo workspace; waits shortened. <a href="docs/assets/demo.mp4">MP4</a></sub>
+<sub>Real MCP calls against AGY on a demo workspace; waits shortened. Demo recorded on v1.6.0; current release is 1.7.0 ([CHANGELOG](CHANGELOG.md)). <a href="docs/assets/demo.mp4">MP4</a></sub>
 
 </div>
+
+---
+
+**Contents:** [Quick start](#quick-start) · [How it works](#how-it-works) · [Prerequisites](#prerequisites) · [Install](#install) · [Usage](#usage) · [Configuration](#configuration) · [Advanced](#advanced) · [Integrations](#integrations) · [Troubleshooting](#troubleshooting--faq) · [Development](#development--ci)
+
+## Quick start
+
+```bash
+pip install agy-headless-bridge
+agy-bridge --no-workspace "reply with exactly: OK"
+```
+
+Needs Python 3.9+ and an installed, authenticated `agy` ([Prerequisites](#prerequisites)).
+To let an agent call agy as a tool: `claude mcp add --transport stdio antigravity -- agy-mcp-server`
+([details](#mcp-server)).
 
 ---
 
@@ -42,7 +57,7 @@ the output.
 flowchart TB
     subgraph B["❌ BEFORE — agy -p from any non-TTY caller"]
         direction TB
-        a1["subprocess · MCP · CI · agent"] --> a2["agy -p &quot;prompt&quot;"]
+        a1["subprocess · MCP · CI · agent"] --> a2["agy -p prompt"]
         a2 --> a3["stdout gated by isatty()"]
         a3 --> a4["(empty string)<br/>exit 0 · no error · no output"]
     end
@@ -50,7 +65,7 @@ flowchart TB
         direction TB
         b1["subprocess · MCP · CI · agent"] --> b2["run(prompt)"]
         b2 --> b3["allocate fresh pseudo-terminal"]
-        b3 --> b4["agy -p &quot;prompt&quot;<br/>isatty() == True"]
+        b3 --> b4["agy -p prompt<br/>isatty() == True"]
         b4 --> b5["clean() strips ANSI/TUI"]
         b5 --> b6["clean text ✓"]
     end
@@ -82,7 +97,9 @@ Three entry points around one core:
 
 ---
 
-## The problem in detail — upstream bug [#76]
+## How it works
+
+### The problem in detail — upstream bug [#76]
 
 `agy` gates its stdout on `isatty()`. The instant stdout isn't a terminal, it
 goes silent — no output, no error, exit `0`:
@@ -103,7 +120,7 @@ exists**, so it still fails from any automated / non-TTY caller.
 > typed error (`AgyExitError` / `AgyQuotaError`). It strips TUI noise, and it
 > ships a dependency-free MCP server.
 
-## The fix — give agy a tty it didn't ask for
+### The fix — give agy a tty it didn't ask for
 
 Allocate a **brand-new** pseudo-terminal (one that needs no parent tty) and
 attach `agy` to it. Same code path on every OS — only the pty allocator differs.
@@ -136,6 +153,7 @@ flowchart TD
 > *triggering* (slash commands, model selection) but still call `agy -p`
 > directly — so in any headless context they hit this exact empty-output bug.
 > This package fixes the I/O layer they're missing. **Use both together.**
+
 
 ---
 
@@ -178,35 +196,7 @@ pip install -e .
 The bridge locates the binary via, in order: `$AGY_PATH` → `agy` on `PATH` →
 OS default install paths.
 
-### As a Claude Code plugin
-
-This repo is also a Claude Code plugin (`.claude-plugin/plugin.json` +
-`.mcp.json`). Installing it registers one local stdio MCP server, `antigravity`.
-
-What the plugin runs and fetches:
-
-- **Fetches:** nothing from PyPI for this package — the plugin runs the source
-  shipped in the plugin itself. On first start `uv run --frozen` (from
-  [uv](https://docs.astral.sh/uv/)) builds a virtualenv inside the plugin's
-  install directory from the committed `uv.lock`. The only runtime dependency is
-  `pywinpty`, on Windows only.
-- **Runs:** `agy-mcp-server` from that source. Each tool call spawns the
-  `agy` binary already on your machine inside a pseudo-terminal (ConPTY on
-  Windows, `pty` on POSIX), passes your prompt to it, and returns the cleaned
-  text output. `agy` itself contacts Google's Antigravity service using your
-  own `agy` login or `ANTIGRAVITY_API_KEY`.
-- **Tools:** `agy_ask` and `agy_research`. By default `agy_ask` adds the
-  server's working directory (your project) to agy's workspace, so agy can
-  read it; pass `workspace: "none"` to opt out. agy can edit files or run
-  commands only if `agy_ask` is called with `skip_permissions: true` *and*
-  the server was started with `AGY_BRIDGE_ALLOW_SKIP_PERMISSIONS=1`; the
-  plugin does not set that variable.
-- **Does not:** install or authenticate `agy`, bundle credentials, open
-  network ports, or send data anywhere other than through the `agy` you run.
-
-Requirements: `uv` on `PATH` and an installed, authenticated `agy` (see
-Prerequisites). Local MCP servers load in Claude Code and in Cowork sessions
-running on your computer; claude.ai chat ignores them.
+To register the bridge as a Claude Code plugin instead, see [As a Claude Code plugin](#as-a-claude-code-plugin).
 
 ---
 
@@ -394,27 +384,45 @@ through a Job Object. On POSIX it stops the process group.
 [MCP progress](https://modelcontextprotocol.io/specification/2024-11-05/basic/utilities/progress)
 and [MCP cancellation](https://modelcontextprotocol.io/specification/2024-11-05/basic/utilities/cancellation).
 
+---
+
+## Configuration
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `AGY_PATH` | auto-detect | Absolute path to the `agy` binary |
+| `ANTIGRAVITY_API_KEY` | unset | Read by `agy` itself (not the bridge) when you authenticate with an API key instead of browser login |
+| `AGY_BRIDGE_MODE` | auto | Force the run path: `direct` (plain pipes + JSON, agy 1.2.11+) or `pty` (pseudo-terminal) |
+| `AGY_BRIDGE_TIMEOUT` | `900` | Hard ceiling (absolute wall), in seconds |
+| `AGY_BRIDGE_IDLE_TIMEOUT` | `300` | Kill after this many seconds of no output from agy (a caller's `timeout` overrides it) |
+| `AGY_BRIDGE_MAX_CHARS` | `4000` | MCP server: cap on returned text; `0` = no cap |
+| `AGY_BRIDGE_ALLOW_SKIP_PERMISSIONS` | unset | Set to `1` on the MCP server to allow the `skip_permissions` tool argument |
+| `AGY_BRIDGE_ON_QUOTA` | unset | Shell command run once when agy's quota is spent (e.g. `agy-swap next --family gemini`); exit `0` retries the run once (with its own timeout). Parallel runs share one hook run. Output is discarded |
+| `AGY_BRIDGE_GUARD_LAUNCHER` | unset | Absolute path to a host isolation launcher; required for [guarded execution](#guarded-execution) |
+| `AGY_BRIDGE_API_KEY` | unset | Local secret (Bearer key) required to start the [HTTP proxy](#local-openai-compatible-http-proxy) |
+
+---
+
+## Advanced
+
 ### Scoped document and test delegation
 
 Start `agy-mcp-server --delegation-root /absolute/workspace` to opt in to
-`agy_preflight` and `agy_summarize_document`. Add `--enable-pytest` for the
-fixed local test recipe and `--retain-delegation-artifacts` for bounded
-log excerpts. Documents can be Markdown, text, `.log` or `.out` files.
-Document summaries use the selected AGY model. Pytest runs
-locally, with model summaries available on request for failures.
+`agy_preflight` and `agy_summarize_document`. Documents can be Markdown, text,
+`.log` or `.out` files; summaries use the selected AGY model. Further opt-in flags:
+
+| Flag | Adds |
+|---|---|
+| `--enable-pytest` | Fixed local pytest recipe. Runs locally; model summaries on request for failures |
+| `--enable-recipe ruff\|npm-test\|cargo-test` | More fixed `agy_run_tests` recipes (repeatable) |
+| `--retain-delegation-artifacts` | Bounded log excerpts |
+| `--enable-code-search` | `agy_find_code`: locates code, returns `file:line` citations the bridge verified. AGY can read every file in scope (whole workspace by default), including untracked files such as `.env`, so enable it only for workspaces whose contents may go to Google |
+| `--enable-git` | `agy_git_diff`: tracked changes against a local revision; `summarize: true` for a risk summary, `review: true` for findings checked against the changed lines |
+| `--enable-public-research` | `agy_public_research`: needs `network: true` per call, returns source URLs with the claims they support |
+
 `agy_inspect_media` answers questions about up to four workspace PNG images or MP4
-videos (64 MiB combined). Claims carry an image or timestamp locator. The
+videos (64 MiB combined). Claims carry an image or timestamp locator, and the
 bridge checks the file and locator format.
-Add `--enable-recipe ruff`, `npm-test` or `cargo-test` (repeatable) to approve more fixed `agy_run_tests` recipes.
-Add `--enable-code-search` to register `agy_find_code`, which locates code and returns
-file:line citations the bridge verified against the workspace. AGY can read every
-file in the selected scope (the whole workspace by default), including untracked
-files such as `.env`, so enable it only for workspaces whose contents may go to Google.
-Add `--enable-git` to register `agy_git_diff`: tracked changes against a local
-revision, with `summarize: true` for an AGY risk summary or `review: true` for
-findings the bridge checked against the changed lines.
-Add `--enable-public-research` to register `agy_public_research`, which needs
-`network: true` on each call and returns source URLs with the claims they support.
 
 The default response budget is 2,000 characters. See the
 [delegation guide](docs/DELEGATION.md) for client commands, exact options,
@@ -476,7 +484,7 @@ are outside the supported API.
 
 ---
 
-## Use cases & wiring it into your AI coding tools
+## Integrations
 
 The whole point: let **one** AI coding tool delegate work to **Gemini via
 Antigravity**, headlessly. Common setups:
@@ -495,11 +503,7 @@ Install the plugin to use its bundled `agy-headless-bridge:antigravity`
 subagent. In a checkout, Claude Code also discovers the project-scoped
 `antigravity` agent in `.claude/agents/`.
 
-Register the MCP server, then prompt Claude to use it:
-
-```bash
-claude mcp add --transport stdio antigravity -- agy-mcp-server
-```
+[Register the MCP server](#mcp-server), then prompt Claude to use it:
 
 > **Prompt to Claude Code:**
 > *"Use the `agy_ask` tool to ask Antigravity to review this function for edge
@@ -539,18 +543,34 @@ ANSWER="$(agy-bridge 'Summarize the key risk in this diff in one sentence.')"
 echo "$ANSWER"
 ```
 
----
+### As a Claude Code plugin
+This repo is also a Claude Code plugin (`.claude-plugin/plugin.json` +
+`.mcp.json`). Installing it registers one local stdio MCP server, `antigravity`.
 
-## Configuration
+What the plugin runs and fetches:
 
-| Env var | Default | Meaning |
-|---|---|---|
-| `AGY_PATH` | auto-detect | Absolute path to the `agy` binary |
-| `AGY_BRIDGE_TIMEOUT` | `900` | Hard ceiling (absolute wall), in seconds |
-| `AGY_BRIDGE_IDLE_TIMEOUT` | `300` | Kill after this many seconds of no output from agy (a caller's `timeout` overrides it) |
-| `AGY_BRIDGE_MAX_CHARS` | `4000` | MCP server: cap on returned text; `0` = no cap |
-| `AGY_BRIDGE_ALLOW_SKIP_PERMISSIONS` | unset | Set to `1` on the MCP server to allow the `skip_permissions` tool argument |
-| `AGY_BRIDGE_ON_QUOTA` | unset | Shell command run once when agy's quota is spent (e.g. `agy-swap next --family gemini`); exit `0` retries the run once (with its own timeout). Parallel runs share one hook run. Output is discarded |
+- **Fetches:** nothing from PyPI for this package — the plugin runs the source
+  shipped in the plugin itself. On first start `uv run --frozen` (from
+  [uv](https://docs.astral.sh/uv/)) builds a virtualenv inside the plugin's
+  install directory from the committed `uv.lock`. The only runtime dependency is
+  `pywinpty`, on Windows only.
+- **Runs:** `agy-mcp-server` from that source. Each tool call spawns the
+  `agy` binary already on your machine inside a pseudo-terminal (ConPTY on
+  Windows, `pty` on POSIX), passes your prompt to it, and returns the cleaned
+  text output. `agy` itself contacts Google's Antigravity service using your
+  own `agy` login or `ANTIGRAVITY_API_KEY`.
+- **Tools:** `agy_ask` and `agy_research`. By default `agy_ask` adds the
+  server's working directory (your project) to agy's workspace, so agy can
+  read it; pass `workspace: "none"` to opt out. agy can edit files or run
+  commands only if `agy_ask` is called with `skip_permissions: true` *and*
+  the server was started with `AGY_BRIDGE_ALLOW_SKIP_PERMISSIONS=1`; the
+  plugin does not set that variable.
+- **Does not:** install or authenticate `agy`, bundle credentials, open
+  network ports, or send data anywhere other than through the `agy` you run.
+
+Requirements: `uv` on `PATH` and an installed, authenticated `agy` (see
+Prerequisites). Local MCP servers load in Claude Code and in Cowork sessions
+running on your computer; claude.ai chat ignores them.
 
 ---
 
@@ -629,6 +649,8 @@ real pty available.
 **Garbled / partial output** — open an
 [issue](https://github.com/rhishi99/agy-headless-bridge/issues/new) with the OS,
 Python + agy version, and the raw output; `clean()` may need another glyph rule.
+
+---
 
 ## Development & CI
 
