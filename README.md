@@ -24,7 +24,7 @@ for Claude Code and Codex and two synthetic demos.
 
 <img src="https://raw.githubusercontent.com/rhishi99/agy-headless-bridge/main/docs/assets/demo.gif" width="860" alt="Live run of the delegation tools: log summary, diff review, code search, ruff recipe and image inspection, each returning a verified bounded result">
 
-<sub>Real MCP calls against AGY on a demo workspace; waits shortened. Demo recorded at v1.6.0, see the [CHANGELOG](CHANGELOG.md) for later releases. <a href="docs/assets/demo.mp4">MP4</a></sub>
+<sub>Real MCP calls against AGY on a demo workspace; waits shortened. Demo recorded on v1.6.0; current release is 1.7.0 ([CHANGELOG](CHANGELOG.md)). <a href="docs/assets/demo.mp4">MP4</a></sub>
 
 </div>
 
