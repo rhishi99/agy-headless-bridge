@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.7.1] — 2026-12-18
+
+### Removed
+- The `AGY_BRIDGE_ON_QUOTA` hook. It was meant for switching accounts when
+  Antigravity's quota runs out, which works around Google's usage limits.
+  A spent quota now ends the run with the quota error, as before 1.7.0.
+
 ## [1.7.0] — 2026-11-28
 
 ### Added
