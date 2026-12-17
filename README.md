@@ -397,7 +397,6 @@ and [MCP cancellation](https://modelcontextprotocol.io/specification/2024-11-05/
 | `AGY_BRIDGE_IDLE_TIMEOUT` | `300` | Kill after this many seconds of no output from agy (a caller's `timeout` overrides it) |
 | `AGY_BRIDGE_MAX_CHARS` | `4000` | MCP server: cap on returned text; `0` = no cap |
 | `AGY_BRIDGE_ALLOW_SKIP_PERMISSIONS` | unset | Set to `1` on the MCP server to allow the `skip_permissions` tool argument |
-| `AGY_BRIDGE_ON_QUOTA` | unset | Shell command run once when agy's quota is spent (e.g. `agy-swap next --family gemini`); exit `0` retries the run once (with its own timeout). Parallel runs share one hook run. Output is discarded |
 | `AGY_BRIDGE_GUARD_LAUNCHER` | unset | Absolute path to a host isolation launcher; required for [guarded execution](#guarded-execution) |
 | `AGY_BRIDGE_API_KEY` | unset | Local secret (Bearer key) required to start the [HTTP proxy](#local-openai-compatible-http-proxy) |
 
@@ -686,3 +685,4 @@ Windows + Linux across Python 3.9 and 3.12.
 [`pywinpty`]: https://github.com/andfoy/pywinpty
 [`pty`]: https://docs.python.org/3/library/pty.html
 [Python Launcher]: https://docs.python.org/3/using/windows.html#python-launcher-for-windows
+
