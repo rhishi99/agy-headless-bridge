@@ -96,11 +96,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._error(429, f"AGY quota exhausted.{wait}", "rate_limit_error")
         except AgyNotFoundError:
             self._error(503, "The AGY executable is unavailable", "upstream_error")
-        except AgyExitError as exc:
-            if exc.returncode == 3 and exc.output.lower().startswith("print timeout"):
-                self._error(504, "AGY reached its print deadline", "upstream_error")
-            else:
-                self._error(502, "AGY failed. Check the model ID and AGY login.", "upstream_error")
+        except AgyExitError:
+            self._error(502, "AGY failed. Check the model ID and AGY login.", "upstream_error")
         except ValueError as exc:
             self._error(400, str(exc))
         except ConnectionError:

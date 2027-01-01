@@ -235,11 +235,13 @@ idle_timeout=None, extra_args=None, skip_permissions=False, mode=None,
 effort=None, conversation=None, heartbeat=False) -> str` raises:
 
 - `AgyNotFoundError` if the binary is missing.
-- `AgyTimeoutError`, carrying `.partial`, on the idle or hard timeout.
+- `AgyTimeoutError`, carrying `.partial`, on the idle or hard timeout, or when
+  AGY reaches its own deadline.
 - `AgyQuotaError`, carrying `.reset_seconds` parsed from agy's message, when agy
   exits non-zero with a quota or rate-limit message.
-- `AgyExitError`, carrying `.returncode` and `.output`, on any other non-zero
-  exit, such as an unknown `--model`.
+- `AgyExitError`, carrying `.returncode`, `.output` and `.partial` (a reply
+  written before the error), on any other non-zero exit, such as an unknown
+  `--model`.
 - `ValueError` on an empty prompt, or a timeout that is not a finite number
   >= 1 (checked before agy starts).
 

@@ -234,10 +234,10 @@ def _call_agy(
     except AgyQuotaError as exc:
         when = f"; resets in ~{exc.reset_seconds}s" if exc.reset_seconds else ""
         note = f"[agy-mcp] QUOTA: {exc}{when}"
-        return _with_output(cap_output(exc.output, max_chars), note), True
+        return _with_output(cap_output(exc.details(), max_chars), note), True
     except AgyExitError as exc:
         note = f"[agy-mcp] ERROR: {exc}"
-        return _with_output(cap_output(exc.output, max_chars), note), True
+        return _with_output(cap_output(exc.details(), max_chars), note), True
     except ValueError as exc:  # bad timeout / prompt, caught before agy spawns
         return f"[agy-mcp] ERROR: {exc}", True
     except Exception as exc:  # pragma: no cover - defensive

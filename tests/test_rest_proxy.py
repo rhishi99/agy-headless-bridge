@@ -96,7 +96,7 @@ def test_agy_print_deadline_maps_to_gateway_timeout(proxy, monkeypatch):
     from agy_headless_bridge import rest_proxy
 
     def timeout(*args, **kwargs):
-        raise bridge.AgyExitError("agy exited with status 3", 3, "print timeout after 55s")
+        return bridge._finish('{"status": "ERROR", "response": "", "error": "print timeout after 55s"}', 3)
 
     monkeypatch.setattr(rest_proxy, "run_result", timeout)
     port, _ = proxy

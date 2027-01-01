@@ -135,8 +135,7 @@ def _model_error(exc, facts):
         return _result("quota", "The selected model is out of quota. Retry after reset.",
                        facts={**facts, "reset_seconds": exc.reset_seconds})
     diagnostic = getattr(exc, "output", "")
-    if (isinstance(exc, (bridge.AgyTimeoutError, subprocess.TimeoutExpired))
-            or (getattr(exc, "returncode", None) == 3 and diagnostic.lower().startswith("print timeout"))):
+    if isinstance(exc, (bridge.AgyTimeoutError, subprocess.TimeoutExpired)):
         return _result("timeout", "AGY exceeded its deadline.", facts=facts)
     if _AUTH.search(diagnostic):
         return _result("auth_required", "Sign in to the Antigravity CLI and retry.", facts=facts)
