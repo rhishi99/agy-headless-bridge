@@ -65,7 +65,7 @@ Use an empty demo directory as `WORKSPACE` and copy [relay.md](../tests/fixtures
 
 > Call `agy_preflight` first. If it succeeds, use `agy_summarize_document` on `relay.md`. Ask for the frame cap and whether the note gives a rollback procedure. Return the cited line and the coverage gap.
 
-`agy_preflight` checks the local CLI version, `--json-schema` support, and the model catalog without asking a model to generate an answer. The default is `gemini-4-hydrogen-low`. Pass an exact `model` ID to both calls to choose another model. A catalog entry can be present while inference requires sign-in or has exhausted quota. The tool reports those outcomes when the CLI identifies them.
+`agy_preflight` checks the local CLI version, `--json-schema` support, and the model catalog without asking a model to generate an answer. Without `model`, AGY uses its own default. Pass an exact `model` ID from `agy models` to both calls to choose one, for example a low-effort model to save quota. A catalog entry can be present while inference requires sign-in or has exhausted quota. The tool reports those outcomes when the CLI identifies them.
 
 Expect **65,536 bytes** with a verbatim quote from line **4** and a gap for the unspecified rollback procedure. The bridge verifies that the quoted text occurs within the cited lines. It labels results with missing or unverified references `partial`.
 

@@ -73,7 +73,8 @@ def test_denial_found_in_response_and_denied_actions():
 
 
 @pytest.mark.parametrize("msg", ["You have exhausted your quota", "usage limit reached",
-                                 "out of credits"])
+                                 "out of credits",
+                                 "AI credits balance is too low"])
 def test_new_quota_phrases_on_failed_exit(msg):
     with pytest.raises(bridge.AgyQuotaError):
         bridge._check_exit(msg, 1)

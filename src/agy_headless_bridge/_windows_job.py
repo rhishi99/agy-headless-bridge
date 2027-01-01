@@ -12,6 +12,7 @@ def _kernel():
     for name, result, args in (
         ("CreateJobObjectW", wintypes.HANDLE, (ctypes.c_void_p, wintypes.LPCWSTR)),
         ("OpenJobObjectW", wintypes.HANDLE, (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)),
+        ("OpenProcess", wintypes.HANDLE, (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)),
         ("GetCurrentProcess", wintypes.HANDLE, ()),
         ("AssignProcessToJobObject", wintypes.BOOL, (wintypes.HANDLE, wintypes.HANDLE)),
         ("SetInformationJobObject", wintypes.BOOL,
@@ -48,16 +49,35 @@ class WindowsJob:
         self.handle = self.api.CreateJobObjectW(None, self.name)
         if not self.handle:
             raise ctypes.WinError(ctypes.get_last_error())
-        limits = _ExtendedLimits()
-        limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        if not self.api.SetInformationJobObject(
-                self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        if not self._limit(0x2000):  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             error = ctypes.WinError(ctypes.get_last_error())
             self.close()
             raise error
 
+    def _limit(self, flags):
+        limits = _ExtendedLimits()
+        limits.basic.flags = flags
+        return self.api.SetInformationJobObject(
+            self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+
     def wrap(self, argv):
         return [sys.executable, "-I", __file__, self.name, *argv]
+
+    def adopt(self, pid):
+        """Add a process that is already running; its later children follow it."""
+        process = self.api.OpenProcess(0x0101, False, pid)  # SET_QUOTA | TERMINATE
+        if not process:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            if not self.api.AssignProcessToJobObject(self.handle, process):
+                raise ctypes.WinError(ctypes.get_last_error())
+        finally:
+            self.api.CloseHandle(process)
+
+    def release(self):
+        """Close the job without ending the processes still in it."""
+        self._limit(0)
+        self.close()
 
     def close(self):
         if self.handle:
