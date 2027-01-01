@@ -14,7 +14,6 @@ def proxy(monkeypatch):
     observed = []
     monkeypatch.setattr(rest_proxy, "find_agy", lambda: "fixture-agy")
     monkeypatch.setattr(rest_proxy, "list_models", lambda path: {"gemini-3.8-flash-high": "Flash"})
-    monkeypatch.setattr(rest_proxy, "resolve_model", lambda path, model: "gemini-3.8-flash-high")
 
     def run(prompt, **kwargs):
         observed.append((prompt, kwargs))
@@ -51,7 +50,7 @@ def test_chat_and_models_use_the_bridge(proxy):
     assert status == 200
     assert json.loads(raw)["data"][0]["id"] == "gemini-3.8-flash-high"
     status, raw = request(port, {
-        "model": "flash", "messages": [{"role": "system", "content": "Be concise"},
+        "model": "gemini-3.8-flash-high", "messages": [{"role": "system", "content": "Be concise"},
                                        {"role": "user", "content": "Say hello"}],
     }, **auth)
     assert status == 200
@@ -67,7 +66,7 @@ def test_chat_and_models_use_the_bridge(proxy):
 
 def test_http_validation_does_not_run_agy(proxy):
     port, observed = proxy
-    body = {"model": "flash", "messages": [{"role": "user", "content": "Hi"}]}
+    body = {"model": "gemini-3.8-flash-high", "messages": [{"role": "user", "content": "Hi"}]}
     auth = {"Authorization": "Bearer secret"}
     assert request(port, body)[0] == 401
     assert request(port, body, Origin="https://example.test", **auth)[0] == 403
@@ -80,7 +79,7 @@ def test_http_validation_does_not_run_agy(proxy):
 def test_stream_uses_chat_chunks_and_done_marker(proxy):
     port, observed = proxy
     status, raw = request(port, {
-        "model": "flash", "messages": [{"role": "user", "content": "Say hello"}],
+        "model": "gemini-3.8-flash-high", "messages": [{"role": "user", "content": "Say hello"}],
         "stream": True,
     }, Authorization="Bearer secret")
     assert status == 200
@@ -102,7 +101,7 @@ def test_agy_print_deadline_maps_to_gateway_timeout(proxy, monkeypatch):
     monkeypatch.setattr(rest_proxy, "run_result", timeout)
     port, _ = proxy
     status, raw = request(port, {
-        "model": "flash", "messages": [{"role": "user", "content": "Say hello"}],
+        "model": "gemini-3.8-flash-high", "messages": [{"role": "user", "content": "Say hello"}],
     }, Authorization="Bearer secret")
     assert status == 504
     assert json.loads(raw)["error"]["type"] == "upstream_error"

@@ -315,7 +315,7 @@ def test_cancel_terminates_an_in_flight_catalog_probe(monkeypatch, tmp_path):
     trigger = threading.Thread(target=cancel_probe, daemon=True)
     trigger.start()
     with pytest.raises(RuntimeError, match="cancelled"):
-        bridge.run_result("wait", model="flash", agy_path=sys.executable, cancel=cancel)
+        bridge.list_models(sys.executable, cancel=cancel)
     trigger.join(1)
     assert (tmp_path / "probe-started").exists()
     assert not (tmp_path / "probe-finished").exists()

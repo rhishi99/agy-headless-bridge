@@ -110,9 +110,10 @@ def test_noisy_pytest_acceptance(monkeypatch, tmp_path):
                   artifact_id=artifact)[0]["status"] == "artifact_missing"
 
 
-def test_preflight_checks_preset_explicit_model_and_auth(agy_catalog, monkeypatch, tmp_path):
+def test_preflight_checks_default_explicit_model_and_auth(agy_catalog, monkeypatch, tmp_path):
     scope = session(tmp_path)
-    assert invoke(scope, "agy_preflight")[0]["facts"]["model"] == "gemini-4-hydrogen-low"
+    default, _ = invoke(scope, "agy_preflight")
+    assert default["status"] == "ok" and default["facts"]["model"] is None
     assert invoke(scope, "agy_preflight", model="custom-model")[0]["status"] == "ok"
     missing, _ = invoke(scope, "agy_preflight", model="unknown")
     assert missing["status"] == "model_unavailable" and missing["facts"]["model"] == "unknown"
@@ -127,7 +128,7 @@ def test_preflight_checks_preset_explicit_model_and_auth(agy_catalog, monkeypatc
     monkeypatch.setattr(bridge, "list_models", denied)
     result, size = invoke(scope, "agy_preflight", max_chars=512)
     assert result["status"] == "auth_required" and size <= 512
-    assert result["facts"]["model"] == "gemini-4-hydrogen-low"
+    assert result["facts"]["model"] is None
 
 
 def test_slow_startup_probe_is_not_reported_as_task_deadline(agy_catalog, monkeypatch, tmp_path):

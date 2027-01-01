@@ -6,12 +6,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [1.7.1] — 2026-12-18
+## [1.8.0] — 2027-01-01
 
 ### Removed
 - The `AGY_BRIDGE_ON_QUOTA` hook. It was meant for switching accounts when
   Antigravity's quota runs out, which works around Google's usage limits.
   A spent quota now ends the run with the quota error, as before 1.7.0.
+- The `flash` and `pro` model aliases. AGY renames its model families, and the
+  aliases stopped matching anything. `model` is now forwarded to AGY unchanged;
+  run `agy models` for the current IDs.
+
+### Changed
+- The delegation tools no longer default to a built-in model ID. Without
+  `model` they use AGY's own default, which may use more quota than the
+  previous low-effort model. Pass `model` to choose a cheaper one.
+
+### Fixed
+- Prompts too long for a command line (about 24,000 characters on Windows) no
+  longer fail with `WinError 206`. They go to AGY through a temporary file that
+  is removed after the run. Guarded execution refuses them with a clear error.
+- A timeout or interrupt now stops every process AGY started, also for library
+  and CLI runs without a `cancel` event. A normal finish leaves them alone.
+- "AI credits balance is too low" is reported as a quota error.
 
 ## [1.7.0] — 2026-11-28
 

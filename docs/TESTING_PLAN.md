@@ -21,7 +21,7 @@ rtk pytest -q tests/test_mcp_server.py
 To test against the live installed `agy` binary without burning expensive quota:
 
 ```bash
-python -m agy_headless_bridge.bridge --model gemini-3.8-flash-low --no-workspace "reply with exactly: AGY_OK"
+python -m agy_headless_bridge.bridge --model "$MODEL" --no-workspace "reply with exactly: AGY_OK"
 ```
 
 Verify output matches: `AGY_OK`.

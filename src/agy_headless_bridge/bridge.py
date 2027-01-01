@@ -123,9 +123,7 @@ PTY_ROWS = 50
 _EXIT_DRAIN_SECONDS = 2.0
 _PROGRESS_INTERVAL = 5.0
 _MODEL_CACHE_TTL = 3600
-_MODEL_ALIASES = re.compile(r"(flash|pro)(?:-(low|medium|high|xhigh))?$")
 _CATALOG_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*$")
-_GEMINI_ID = re.compile(r"gemini-(\d+(?:\.\d+)*)-(flash|pro)(?:-(low|medium|high|xhigh))?$")
 _model_cache: dict[tuple[str, ...], tuple[float, dict[str, str]]] = {}
 _model_lock = threading.Lock()
 _version_cache: dict[tuple[str, ...], tuple[int, ...]] = {}
@@ -254,27 +252,6 @@ def list_models(path: str, prefix: tuple[str, ...] = (), *,
     return models.copy()
 
 
-def resolve_model(path: str, model: str | None, prefix: tuple[str, ...] = (), *,
-                  cancel: threading.Event | None = None) -> str | None:
-    alias = _MODEL_ALIASES.fullmatch(model) if isinstance(model, str) else None
-    if alias is None:
-        return model
-    models = list_models(path, prefix, cancel=cancel)
-    family, tier = alias.groups()
-    candidates = []
-    for model_id in models:
-        match = _GEMINI_ID.fullmatch(model_id)
-        if match is None:
-            continue
-        version, model_family, model_tier = match.groups()
-        if family == model_family and (model_tier == (tier or "high") or
-                                       (tier is None and model_tier is None)):
-            candidates.append((tuple(map(int, version.split("."))), bool(model_tier), model_id))
-    if not candidates:
-        raise ValueError(f"model alias {model!r} is unavailable; run 'agy models' and pass a model ID")
-    return max(candidates)[2]
-
-
 class AgyExitError(RuntimeError):
     """Raised when agy exits with a non-zero status (bad --model, auth, crash).
 
@@ -305,7 +282,7 @@ class AgyQuotaError(AgyExitError):
 
 _QUOTA_RE = re.compile(
     r"quota|rate[ _-]?limit|RESOURCE_EXHAUSTED|(?<!\d)429(?!\d)"
-    r"|too many requests|exhausted your|usage limit|out of credits",
+    r"|too many requests|exhausted your|usage limit|out of credits|credits? balance",
     re.IGNORECASE,
 )
 # "4 hours", "28 mins", "30s", "4h50m" -> (number, first letter of unit).
@@ -376,6 +353,27 @@ class _RunControl:
             self.job = WindowsJob()
             return self.job.wrap(argv)
         return argv
+
+    def adopt(self, pid: int) -> None:
+        """Track a process this run just started, so stop_tree() reaches its
+        descendants. With `cancel` on Windows, wrap() already did this."""
+        if sys.platform != "win32":
+            self.pid = pid
+        elif self.job is None:
+            from ._windows_job import WindowsJob
+
+            try:
+                self.job = WindowsJob()
+                self.job.adopt(pid)
+            except OSError:  # already exited, or the host forbids it
+                self.release()
+
+    def release(self) -> None:
+        """agy ended by itself: let go of anything it deliberately left running."""
+        if self.cancel is None:
+            if self.job is not None:
+                self.job.release()
+            self.job = self.pid = None
 
     def stop_tree(self) -> None:
         if self.job is not None:
@@ -485,14 +483,13 @@ def _run_direct(
     """Spawn agy on plain pipes (agy >= MIN_DIRECT_VERSION). Returns its raw
     stdout+stderr, not clean()ed: the JSON reply may hold box-drawing glyphs
     that clean() would strip as TUI chrome."""
-    group = bool(control and control.cancel is not None and sys.platform != "win32")
+    tree = control or _RunControl(None, None)
     proc = subprocess.Popen(
         argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, start_new_session=group, env=env, **_NO_WINDOW,
+        stderr=subprocess.STDOUT, start_new_session=sys.platform != "win32", env=env, **_NO_WINDOW,
         **({"cwd": cwd} if cwd is not None else {}),
     )
-    if group:
-        control.pid = proc.pid
+    tree.adopt(proc.pid)
     chunks: list[bytes] = []
     head, tail = bytearray(), bytearray()
     live = _Liveness(progress, control)
@@ -543,8 +540,7 @@ def _run_direct(
                 continue
             raise AgyTimeoutError(why)
     except BaseException as exc:
-        if control and control.cancel is not None:
-            control.stop_tree()
+        tree.stop_tree()
         if proc.poll() is None:
             proc.kill()
         proc.wait()
@@ -554,6 +550,7 @@ def _run_direct(
         raise
     # Bounded: a grandchild agy spawned can hold the pipe open after agy exits.
     t.join(_EXIT_DRAIN_SECONDS)
+    tree.release()
     return text(), proc.returncode
 
 
@@ -572,7 +569,9 @@ def _run_windows(
     # NB: ConPTY batches output and may not surface a partial (un-terminated)
     # line until the child exits, so `.partial` on a Windows timeout is
     # best-effort — it holds whatever ConPTY had already flushed, often empty.
+    tree = control or _RunControl(None, None)
     proc = PtyProcess.spawn(argv, dimensions=(PTY_ROWS, PTY_COLS), cwd=cwd)
+    tree.adopt(proc.pid)
     chunks: list[str] = []
     # The reader bumps this on every chunk; the main loop polls it to detect a
     # stall without blocking on the read itself.
@@ -606,26 +605,24 @@ def _run_windows(
             # exit, so read() can block forever with `done` never set.
             done.wait(_EXIT_DRAIN_SECONDS)
             rc = _exitstatus(proc)
+            tree.release()
             _terminate_windows(proc, t)
             return clean("".join(chunks)), rc
         now = time.monotonic()
         try:
             idle = live.idle()
         except BaseException:
-            if control:
-                control.stop_tree()
+            tree.stop_tree()
             _terminate_windows(proc, t)
             raise
         if idle > idle_timeout:
-            if control:
-                control.stop_tree()
+            tree.stop_tree()
             _terminate_windows(proc, t)
             raise AgyTimeoutError(
                 f"agy idle (no output) for {idle_timeout:.0f}s", clean("".join(chunks))
             )
         if now - start > timeout:
-            if control:
-                control.stop_tree()
+            tree.stop_tree()
             _terminate_windows(proc, t)
             raise AgyTimeoutError(
                 f"agy exceeded hard timeout {timeout:.0f}s", clean("".join(chunks))
@@ -635,6 +632,7 @@ def _run_windows(
     deadline = time.monotonic() + _EXIT_DRAIN_SECONDS
     while proc.isalive() and time.monotonic() < deadline:
         time.sleep(0.05)
+    tree.release()
     return clean("".join(chunks)), _exitstatus(proc)
 
 
@@ -673,7 +671,7 @@ def _run_posix(
         **os.environ, "COLUMNS": str(PTY_COLS), "LINES": str(PTY_ROWS),
         "TERM": "xterm-256color",
     }
-    group = bool(control and control.cancel is not None)
+    tree = control or _RunControl(None, None)
     try:
         proc = subprocess.Popen(
             argv,
@@ -683,10 +681,9 @@ def _run_posix(
             close_fds=True,
             env=env,
             cwd=cwd,
-            start_new_session=group,
+            start_new_session=True,
         )
-        if group:
-            control.pid = proc.pid
+        tree.adopt(proc.pid)
     except BaseException:
         os.close(master_fd)
         raise
@@ -701,13 +698,13 @@ def _run_posix(
         while True:
             now = time.monotonic()
             if live.idle() > idle_timeout:
-                proc.kill()
+                tree.stop_tree()
                 timed_out = AgyTimeoutError(
                     f"agy idle (no output) for {idle_timeout:.0f}s", ""
                 )
                 break
             if now - start > timeout:
-                proc.kill()
+                tree.stop_tree()
                 timed_out = AgyTimeoutError(
                     f"agy exceeded hard timeout {timeout:.0f}s", ""
                 )
@@ -724,9 +721,10 @@ def _run_posix(
                 break
             chunks.append(data)
             live.bump()  # progress resets the idle timer
+    except BaseException:  # cancelled or interrupted
+        tree.stop_tree()
+        raise
     finally:
-        if control and control.cancel is not None and control.cancel.is_set():
-            control.stop_tree()
         try:
             os.close(master_fd)
         except OSError:
@@ -740,6 +738,7 @@ def _run_posix(
     if timed_out is not None:
         timed_out.partial = cleaned  # carry whatever agy produced before the kill
         raise timed_out
+    tree.release()
     return cleaned, proc.returncode
 
 
@@ -999,6 +998,22 @@ HEARTBEAT_INSTRUCTION = (
 )
 
 
+PROMPT_FILE_INSTRUCTION = (
+    'Read the file "{path}" completely, up to its last line (in several reads if '
+    "needed). It holds my full request: carry it out as if I had typed it here."
+)
+
+
+def _needs_prompt_file(prompt: str) -> bool:
+    """True when `prompt` is too long for a command line. Windows caps the whole
+    line at 32767 UTF-16 units, quoting included; Linux caps one argument at
+    128 KiB. Both limits here leave room for the other arguments."""
+    if sys.platform == "win32":
+        quoted = subprocess.list2cmdline([prompt])
+        return len(quoted.encode("utf-16-le", "surrogatepass")) // 2 > 24_000
+    return len(prompt.encode("utf-8", "surrogatepass")) > 100_000
+
+
 def _tail(path: str | None, n: int = 5) -> str:
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -1087,7 +1102,6 @@ def _run_once(
             "https://antigravity.google/cli"
         )
 
-    model = resolve_model(path, model, prefix, cancel=cancel)
     probe_options = {"cancel": cancel} if cancel is not None else {}
     direct = _use_direct(path, *([prefix] if prefix else []), **probe_options)
     stream = bool(on_status and direct and not any(
@@ -1102,6 +1116,17 @@ def _run_once(
         open(progress, "w").close()
         add_dirs = [*(add_dirs or []), folder]
         prompt += HEARTBEAT_INSTRUCTION.format(path=progress.replace("\\", "/"))
+    if _needs_prompt_file(prompt):
+        if prefix:
+            raise ValueError("the prompt is too long for guarded execution; shorten it "
+                             "or put it in a file inside an allowed root")
+        if folder is None:
+            folder = tempfile.mkdtemp(prefix="agy-prompt-")
+            add_dirs = [*(add_dirs or []), folder]
+        prompt_file = os.path.join(folder, "prompt.md")
+        with open(prompt_file, "w", encoding="utf-8", errors="replace", newline="") as file:
+            file.write(prompt)
+        prompt = PROMPT_FILE_INSTRUCTION.format(path=prompt_file.replace("\\", "/"))
     argv = [*prefix, *build_argv(
         path, prompt, add_dirs=add_dirs, model=model,
         timeout=hard, extra_args=["--output-format", "stream-json", *(extra_args or [])] if stream else extra_args,

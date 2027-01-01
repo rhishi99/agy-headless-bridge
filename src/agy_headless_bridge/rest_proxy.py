@@ -13,7 +13,7 @@ import uuid
 
 from .bridge import (
     AgyExitError, AgyNotFoundError, AgyQuotaError, AgyTimeoutError,
-    find_agy, list_models, resolve_model, run_result,
+    find_agy, list_models, run_result,
 )
 
 API_KEY_ENV = "AGY_BRIDGE_API_KEY"
@@ -138,7 +138,7 @@ class _Handler(BaseHTTPRequestHandler):
             raise ValueError("Expected a JSON object")
         model, messages = body.get("model"), body.get("messages")
         if not isinstance(model, str) or not model.strip() or model.startswith("-"):
-            raise ValueError("model must be a non-empty model ID or alias")
+            raise ValueError("model must be a non-empty model ID")
         if not isinstance(messages, list) or not messages:
             raise ValueError("messages must be a non-empty list")
         for message in messages:
@@ -167,7 +167,6 @@ class _Handler(BaseHTTPRequestHandler):
             raise ValueError("Message content contains invalid Unicode") from None
         if "\x00" in model or len(model) > 256:
             raise ValueError("Invalid model ID")
-        model = resolve_model(path, model)
         result = run_result(prompt, agy_path=path, model=model, mode="plan")
         if not result.text:
             self._error(502, "AGY returned no response", "upstream_error")

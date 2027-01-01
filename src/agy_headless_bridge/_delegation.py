@@ -18,7 +18,6 @@ from xml.etree import ElementTree
 
 from . import bridge
 
-HYDROGEN = "gemini-4-hydrogen-low"
 MAX_SOURCE_BYTES = 4 * 1024 * 1024
 MAX_MEDIA_BYTES = 64 * 1024 * 1024
 MAX_ARTIFACT_BYTES = 64 * 1024
@@ -32,7 +31,7 @@ _OUTPUT = {
                   "description": "Maximum result characters across text and structured content."},
 }
 _RETAIN = {"retain": {"type": "boolean", "description": "Request temporary artifact retention."}}
-_MODEL = {"model": {"type": "string", "description": f"Exact catalog model ID. Default {HYDROGEN}."}}
+_MODEL = {"model": {"type": "string", "description": "Exact model ID from agy models. Default: agy's own default."}}
 _TIMEOUT = {"timeout": {"type": "number", "minimum": 1, "maximum": 900}}
 _LINE = {"type": "integer", "minimum": 1}
 
@@ -170,7 +169,8 @@ def _preflight(model, cancel):
             if "--json-schema" not in out + err:
                 return _result("incompatible", "Update AGY to a version with --json-schema.", facts=facts), None
             _HELP_OK.add(path)
-        if model not in bridge.list_models(path, cancel=cancel):
+        catalog = bridge.list_models(path, cancel=cancel)  # also shows that sign-in works
+        if model is not None and model not in catalog:
             return _result("model_unavailable", "Select an exact model ID from agy models.", facts=facts), None
     except (bridge.AgyTimeoutError, subprocess.TimeoutExpired):
         # Probe budgets are fixed and short; the caller's task never started.
@@ -178,7 +178,7 @@ def _preflight(model, cancel):
                        facts=facts), None
     except _AGY_ERRORS as exc:
         return _model_error(exc, facts), None
-    return _result("ok", "AGY supports structured output and the catalog lists the model.", facts=facts), path
+    return _result("ok", "AGY supports structured output and its model catalog is ready.", facts=facts), path
 
 
 def _verified_citations(evidence, sources, folder):
@@ -364,7 +364,9 @@ class DelegationSession:
 
     @staticmethod
     def _model(args):
-        model = args.get("model", HYDROGEN)
+        model = args.get("model")
+        if model is None:
+            return None
         if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", model):
             raise ValueError("Pass a valid exact AGY model ID.")
         return model
@@ -623,7 +625,7 @@ class DelegationSession:
         review = bool(args.get("review"))
         if args.get("summarize") and review:
             raise ValueError("Choose summarize or review, not both.")
-        model = self._model(args) if args.get("summarize") or review else None
+        model, ask = self._model(args), review or bool(args.get("summarize"))
         control = bridge._RunControl(options.get("cancel") or threading.Event(), None, options.get("on_status"))
         command = [git, "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false",
                    "-c", "core.quotePath=false"]
@@ -679,7 +681,7 @@ class DelegationSession:
             result["excerpt"] = prefix[:1800] if not status else ""
             if marker or len(prefix) > 1800:
                 result["truncated"] = True
-        if model and result["excerpt"]:
+        if ask and result["excerpt"]:
             ready, cli = _preflight(model, options.get("cancel"))
             result["model"] = model
             if cli is None:
@@ -777,7 +779,7 @@ class DelegationSession:
             return _result("unknown_recipe", "Choose an approved test recipe.")
         name = recipe.capitalize() if recipe == "pytest" else recipe
         timeout = self._timeout(args)
-        model = self._model(args) if args.get("summarize") else None
+        model = self._model(args)
         control = bridge._RunControl(options.get("cancel") or threading.Event(), None, options.get("on_status"))
         start = time.monotonic()
         exit_code, output = None, ""
@@ -822,7 +824,7 @@ class DelegationSession:
                 found = re.search(r"^.*error", output, re.IGNORECASE | re.MULTILINE)
             excerpt = detail[1] if detail else output[found.start():] if found else output.lstrip()
             result["excerpt"] = excerpt[: min(3800, cap // 2)]
-        if status == "failed" and model is not None:
+        if status == "failed" and args.get("summarize"):
             ready, cli = _preflight(model, options.get("cancel"))
             result["model"] = model
             if cli is not None:

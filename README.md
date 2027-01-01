@@ -24,7 +24,7 @@ for Claude Code and Codex and two synthetic demos.
 
 <img src="https://raw.githubusercontent.com/rhishi99/agy-headless-bridge/main/docs/assets/demo.gif" width="860" alt="Live run of the delegation tools: log summary, diff review, code search, ruff recipe and image inspection, each returning a verified bounded result">
 
-<sub>Real MCP calls against AGY on a demo workspace; waits shortened. Demo recorded on v1.6.0; current release is 1.7.0 ([CHANGELOG](CHANGELOG.md)). <a href="docs/assets/demo.mp4">MP4</a></sub>
+<sub>Real MCP calls against AGY on a demo workspace; waits shortened. Demo recorded on v1.6.0; current release is 1.8.0 ([CHANGELOG](CHANGELOG.md)). <a href="docs/assets/demo.mp4">MP4</a></sub>
 
 </div>
 
@@ -277,8 +277,8 @@ agy-bridge "Find and fix the off-by-one in the parser"
 # Research / Q&A that needs no repo — opt out of the cwd default:
 agy-bridge --no-workspace "Explain idle timeouts in process supervision"
 
-# Add more dirs, pick a model, widen the limits for a big task:
-agy-bridge --add-dir ../shared-lib --model flash \
+# Add more dirs, pick a model (an ID from `agy models`), widen the limits for a big task:
+agy-bridge --add-dir ../shared-lib --model "$MODEL" \
     --timeout 1800 --idle-timeout 180 "Refactor X to match the shared lib"
 
 # Long reply, short printout: agy ends with a SUMMARY: block, and only that is
@@ -290,7 +290,7 @@ agy-bridge --no-workspace --brief --max-chars 4000 --timeout 840 "Research X"
 |---|---|---|
 | `--add-dir DIR` | cwd (auto) | Add a dir to agy's workspace (repeatable). |
 | `--no-workspace` | off | Don't auto-add cwd (use for research / Q&A). |
-| `--model NAME` | agy default | A model ID or a [live alias](#model-aliases). |
+| `--model NAME` | agy default | A model ID from `agy models`. See [Model IDs](#model-ids). |
 | `--timeout SECS` | `900` | Hard ceiling (absolute wall). |
 | `--idle-timeout SECS` | `300`, or `--timeout` when given | Kill after this many seconds of no output. |
 | `--brief` | off | Ask agy to end with a `SUMMARY:` block. |
@@ -427,13 +427,11 @@ The default response budget is 2,000 characters. See the
 [delegation guide](docs/DELEGATION.md) for client commands, exact options,
 workspace access, and sample results.
 
-### Model aliases
+### Model IDs
 
-`flash` and `flash-high` select the newest installed-catalog Gemini Flash High.
-Use `flash-low`, `flash-medium`, or `flash-xhigh` for a specific tier.
-`pro` selects the newest Gemini Pro High or untiered Pro. An unavailable alias
-returns an error. Run `agy models` to find a model ID. Model IDs are forwarded
-unchanged, and successful catalog lookups are cached for one hour per process.
+The bridge has no built-in model names. It forwards `model` to AGY unchanged, so
+new models work without a bridge update. Run `agy models` for the current IDs.
+Without `model`, AGY uses its own default.
 
 ### Guarded execution
 
