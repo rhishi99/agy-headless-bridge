@@ -256,13 +256,22 @@ class AgyExitError(RuntimeError):
     """Raised when agy exits with a non-zero status (bad --model, auth, crash).
 
     `.returncode` is agy's exit status; `.output` is whatever cleaned text it
-    printed, which usually explains the failure.
+    printed, which usually explains the failure. `.partial` is the reply agy had
+    written before the error, if any.
     """
+
+    partial = ""
 
     def __init__(self, message: str, returncode: int, output: str = "") -> None:
         super().__init__(message)
         self.returncode = returncode
         self.output = output
+
+    def details(self) -> str:
+        """agy's error text, then the reply it had already written."""
+        if not self.partial:
+            return self.output
+        return f"{self.output}\n\n[agy-bridge] reply before the error:\n{self.partial}"
 
 
 class AgyQuotaError(AgyExitError):
@@ -866,8 +875,16 @@ def _finish(raw: str, returncode: int | None) -> AgyResult:
         return AgyResult(text, denied=_denials(text))
     text = str(obj.get("response") or "").rstrip()
     if returncode or obj.get("status", "SUCCESS") != "SUCCESS":
-        # agy's own error text ("invalid model ...", quota) is the useful part.
-        _check_exit(str(obj.get("error") or text or raw), returncode or 1)
+        error = str(obj.get("error") or "")
+        if error.lower().startswith("print timeout"):  # agy's own deadline
+            raise AgyTimeoutError(error, text)
+        try:
+            # agy's own error text ("invalid model ...", quota) is the useful part.
+            _check_exit(error or text or raw, returncode or 1)
+        except AgyExitError as exc:
+            if error:
+                exc.partial = text
+            raise
     return AgyResult(
         text,
         conversation_id=obj.get("conversation_id") or None,
@@ -1262,8 +1279,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"[agy-bridge] {exc}\n")
         return 2
     except AgyExitError as exc:
-        if exc.output:
-            print(cap_output(exc.output, args.max_chars))
+        if exc.details():
+            print(cap_output(exc.details(), args.max_chars))
         if isinstance(exc, AgyQuotaError):
             when = f"; resets in ~{exc.reset_seconds}s" if exc.reset_seconds else ""
             sys.stderr.write(f"[agy-bridge] {exc}{when}\n")

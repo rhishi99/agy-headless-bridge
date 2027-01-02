@@ -24,7 +24,7 @@ for Claude Code and Codex and two synthetic demos.
 
 <img src="https://raw.githubusercontent.com/rhishi99/agy-headless-bridge/main/docs/assets/demo.gif" width="860" alt="Live run of the delegation tools: log summary, diff review, code search, ruff recipe and image inspection, each returning a verified bounded result">
 
-<sub>Real MCP calls against AGY on a demo workspace; waits shortened. Demo recorded on v1.6.0; current release is 1.8.0 ([CHANGELOG](CHANGELOG.md)). <a href="docs/assets/demo.mp4">MP4</a></sub>
+<sub>Real MCP calls against AGY on a demo workspace; waits shortened. Demo recorded on v1.6.0; current release is 1.8.1 ([CHANGELOG](CHANGELOG.md)). <a href="docs/assets/demo.mp4">MP4</a></sub>
 
 </div>
 
@@ -235,11 +235,13 @@ idle_timeout=None, extra_args=None, skip_permissions=False, mode=None,
 effort=None, conversation=None, heartbeat=False) -> str` raises:
 
 - `AgyNotFoundError` if the binary is missing.
-- `AgyTimeoutError`, carrying `.partial`, on the idle or hard timeout.
+- `AgyTimeoutError`, carrying `.partial`, on the idle or hard timeout, or when
+  AGY reaches its own deadline.
 - `AgyQuotaError`, carrying `.reset_seconds` parsed from agy's message, when agy
   exits non-zero with a quota or rate-limit message.
-- `AgyExitError`, carrying `.returncode` and `.output`, on any other non-zero
-  exit, such as an unknown `--model`.
+- `AgyExitError`, carrying `.returncode`, `.output` and `.partial` (a reply
+  written before the error), on any other non-zero exit, such as an unknown
+  `--model`.
 - `ValueError` on an empty prompt, or a timeout that is not a finite number
   >= 1 (checked before agy starts).
 

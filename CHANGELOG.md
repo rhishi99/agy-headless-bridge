@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.8.1] — 2027-01-02
+
+### Fixed
+- When AGY ends with an error after writing a reply, for example after a dropped
+  connection, the reply is no longer lost: it is in `AgyExitError.partial`, and
+  the CLI and MCP tools show it below the error.
+- AGY's own print timeout, for example behind a background task, now raises
+  `AgyTimeoutError` with the partial reply instead of `AgyExitError`. The CLI
+  exits with 1 for it, as for other timeouts, instead of 3.
+
 ## [1.8.0] — 2027-01-01
 
 ### Removed
