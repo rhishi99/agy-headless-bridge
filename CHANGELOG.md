@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.8.1] — 2027-01-02
+
 ### Fixed
 - When AGY ends with an error after writing a reply, for example after a dropped
   connection, the reply is no longer lost: it is in `AgyExitError.partial`, and
